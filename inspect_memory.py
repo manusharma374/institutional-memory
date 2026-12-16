@@ -15,6 +15,10 @@ import sys
 from pathlib import Path
 
 from anthropic import Anthropic
+from dotenv import load_dotenv
+
+load_dotenv()
+sys.stdout.reconfigure(encoding="utf-8")
 
 
 def main() -> None:
@@ -24,7 +28,7 @@ def main() -> None:
     store_id_path = Path(".memory_store_id")
     if not store_id_path.exists():
         raise SystemExit("Missing .memory_store_id. Run create_agent.py first.")
-    store_id = store_id_path.read_text().strip()
+    store_id = store_id_path.read_text(encoding="utf-8").strip()
 
     full = "--full" in sys.argv
 

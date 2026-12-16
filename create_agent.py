@@ -17,9 +17,14 @@ Usage:
 """
 
 import os
+import sys
 from pathlib import Path
 
 from anthropic import Anthropic
+from dotenv import load_dotenv
+
+load_dotenv()
+sys.stdout.reconfigure(encoding="utf-8")
 
 
 SYSTEM_PROMPT = """\
@@ -45,8 +50,28 @@ across sessions. Treat it like the team wiki.
    - Recurring questions and your best answer
 4. When new information **contradicts** old memory, UPDATE the existing file
    rather than appending. Note the effective date. Trust the newer version.
-5. Do NOT memorise: one-off questions, the literal text of long documents
-   (the doc itself is the source of truth), or anything ephemeral.
+
+## ALWAYS remember
+- Policies and workflows (e.g. prod access) with version and effective date
+- Who owns what: role -> named person/team, with the date it was true
+- Superseded facts: keep one line "previously X, changed to Y on <date>"
+- Recurring questions with your current best answer
+
+## NEVER remember
+- Secrets, credentials, tokens, or personal data (home addresses, phone numbers)
+- One-off questions or conversational chatter
+- The literal text of long documents (the doc is the source of truth)
+- Anything ephemeral (today's tickets, tomorrow's plans)
+
+## File layout
+Organise memory as `/mnt/memory/policies/`, `/mnt/memory/people/`,
+`/mnt/memory/faq/`. Every file starts with a header:
+`Effective: <date> | Source: <doc name> | Supersedes: <older fact or none>`.
+Update files in place; never create a second file for the same topic.
+
+If new information contradicts memory with no plausible reason (no date, no
+owner, no policy version), flag it to the user and ask which to trust instead
+of silently overwriting.
 
 # How to answer
 
@@ -72,7 +97,7 @@ def main() -> None:
         tools=[{"type": "agent_toolset_20260401"}],
         metadata={"hackathon": "partner-basecamp-2026", "track": "memory-agent"},
     )
-    Path(".agent_id").write_text(agent.id)
+    Path(".agent_id").write_text(agent.id, encoding="utf-8")
     print(f"Agent created:        {agent.id}")
 
     # 2. Environment (the cloud container)
@@ -83,7 +108,7 @@ def main() -> None:
             "networking": {"type": "unrestricted"},
         },
     )
-    Path(".environment_id").write_text(environment.id)
+    Path(".environment_id").write_text(environment.id, encoding="utf-8")
     print(f"Environment created:  {environment.id}")
 
     # 3. Memory store — the thing that persists across sessions
@@ -96,7 +121,7 @@ def main() -> None:
             "supersede older ones on the same topic."
         ),
     )
-    Path(".memory_store_id").write_text(memory_store.id)
+    Path(".memory_store_id").write_text(memory_store.id, encoding="utf-8")
     print(f"Memory store created: {memory_store.id}")
 
     print("\nSetup complete.")
