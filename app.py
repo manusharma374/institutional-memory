@@ -50,7 +50,8 @@ def read_memory(client: Anthropic, store_id: str) -> list[dict]:
     return out
 
 
-def run_agent(client: Anthropic, docset: str, verified: bool, question: str, mode: str) -> dict:
+def run_agent(client: Anthropic, docset: str, verified: bool, question: str, mode: str):
+    """Yield events: {"type": "status"|"tool"|"text", ...} as the agent works."""
     agent_id, env_id, store_id = ids()
     context = ""
     if docset and docset != "none":
@@ -69,6 +70,7 @@ def run_agent(client: Anthropic, docset: str, verified: bool, question: str, mod
         parts.append(context)
     parts.append("=" * 50 + f"\nQUESTION: {question}")
 
+    yield {"type": "status", "text": "Starting a fresh session"}
     session = client.beta.sessions.create(
         agent=agent_id,
         environment_id=env_id,
@@ -80,7 +82,6 @@ def run_agent(client: Anthropic, docset: str, verified: bool, question: str, mod
             "instructions": "Your persistent institutional memory, mounted at /mnt/memory/.",
         }],
     )
-    text, tools = [], []
     with client.beta.sessions.events.stream(session.id) as stream:
         client.beta.sessions.events.send(
             session.id,
@@ -90,15 +91,17 @@ def run_agent(client: Anthropic, docset: str, verified: bool, question: str, mod
             if ev.type == "agent.message":
                 for b in ev.content:
                     if getattr(b, "type", None) == "text":
-                        text.append(b.text)
+                        yield {"type": "text", "text": b.text}
             elif ev.type == "agent.tool_use":
                 inp = getattr(ev, "input", {}) or {}
-                target = inp.get("path") or inp.get("file_path") or inp.get("command") or ""
-                if "/mnt/memory" in str(target):
-                    tools.append(f"{getattr(ev, 'name', '?')} {target}")
+                target = str(inp.get("path") or inp.get("file_path") or inp.get("command") or "")
+                name = getattr(ev, "name", "?")
+                if "/mnt/memory" in target:
+                    yield {"type": "tool", "memory": True, "name": name, "target": target}
+                else:
+                    yield {"type": "tool", "memory": False, "name": name, "target": ""}
             elif ev.type == "session.status_idle":
                 break
-    return {"answer": "\n\n".join(text), "memory_ops": tools}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -130,20 +133,29 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         if self.path != "/api/ask":
             return self._json(404, {"error": "not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+
+        def emit(obj) -> None:
+            self.wfile.write((json.dumps(obj) + "\n").encode("utf-8"))
+            self.wfile.flush()
+
         try:
             n = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(n) or b"{}")
-            res = run_agent(
+            for ev in run_agent(
                 self.client,
                 body.get("docset", "none"),
                 bool(body.get("verified")),
                 (body.get("question") or DEFAULT_Q).strip(),
                 body.get("mode", "read_write"),
-            )
-            res["files"] = read_memory(self.client, ids()[2])
-            self._json(200, res)
+            ):
+                emit(ev)
+            emit({"type": "done", "files": read_memory(self.client, ids()[2])})
         except Exception as e:
-            self._json(500, {"error": str(e)})
+            emit({"type": "error", "text": str(e)})
 
     def log_message(self, *a) -> None:
         pass
