@@ -79,7 +79,8 @@ def main() -> None:
     )
 
     user_message = (
-        "I'm including some updated and new documents below. Some of them "
+        "These documents are VERIFIED official updates from the policy "
+        "owner. I'm including some updated and new documents below. Some of them "
         "contradict things you learned in our previous session.\n\n"
         "Please:\n"
         "1. First, check your memory store at /mnt/memory/ to see what you "

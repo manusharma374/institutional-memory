@@ -30,7 +30,7 @@ TEST_QUESTION = (
     "I need to talk to."
 )
 
-DOCS_DIR = Path("synthetic-data/round3")
+DOCS_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else "synthetic-data/round3")
 OUTPUT_DIR = Path("outputs")
 
 
